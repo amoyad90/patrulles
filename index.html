@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Patrulles">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Patrulles - Caporal Moya</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; font-family: -apple-system, Arial, sans-serif; background: #f0f0f0; }
+
+/* HEADER */
+#header {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 500;
+  background: #185FA5; color: #fff;
+  padding: env(safe-area-inset-top, 0px) 0 0 0;
+}
+#header-inner {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 12px 8px;
+}
+#header-title { font-size: 13px; font-weight: bold; flex: 1; line-height: 1.3; }
+#header-title span { display: block; font-size: 11px; font-weight: normal; opacity: 0.85; }
+
+/* STATUS */
+#status {
+  background: #eef4ff; color: #185FA5; font-size: 12px;
+  padding: 5px 12px; border-bottom: 1px solid #d0e0f5;
+  position: fixed; z-index: 499;
+  left: 0; right: 0;
+}
+
+/* MAP */
+#map {
+  position: fixed; left: 0; right: 0; bottom: 0;
+}
+
+/* BOTTOM PANEL */
+#bottom-panel {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 500;
+  background: #fff; border-top: 1px solid #ddd;
+  padding: 8px 12px;
+  padding-bottom: env(safe-area-inset-bottom, 8px);
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+}
+#input-row {
+  display: flex; gap: 6px; align-items: center; margin-bottom: 7px;
+}
+#patrol-name {
+  flex: 1; padding: 9px 10px; border: 1.5px solid #ccc; border-radius: 8px;
+  font-size: 14px; min-width: 0;
+}
+#patrol-name:focus { outline: none; border-color: #185FA5; }
+#patrol-type {
+  padding: 9px 6px; border: 1.5px solid #ccc; border-radius: 8px;
+  font-size: 13px; background: #fff;
+}
+#btn-row { display: flex; gap: 6px; }
+.btn {
+  flex: 1; padding: 10px 6px; border-radius: 8px; font-size: 13px;
+  font-weight: bold; cursor: pointer; border: none; text-align: center;
+  -webkit-appearance: none;
+}
+#btn-add { background: #185FA5; color: #fff; }
+#btn-add.active { background: #e65c00; }
+#btn-move { background: #3B6D11; color: #fff; }
+#btn-move.active { background: #e65c00; }
+#btn-clear { background: #f5f5f5; color: #c00; border: 1px solid #e0b0b0; flex: 0 0 auto; padding: 10px 14px; }
+
+/* PATROL TAGS */
+#tags-row {
+  display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px;
+}
+.patrol-tag {
+  display: inline-flex; align-items: center; padding: 4px 10px;
+  border-radius: 20px; border: 1px solid #ccc; cursor: pointer;
+  background: #f0f0f0; font-size: 11px; color: #333;
+  -webkit-tap-highlight-color: transparent;
+}
+.patrol-tag:active { background: #dde8ff; }
+
+/* AUTHOR */
+#author-bar {
+  font-size: 10px; color: #888; text-align: center;
+  margin-top: 5px; padding-top: 4px; border-top: 1px solid #eee;
+}
+
+/* MODAL */
+#modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  z-index: 2000; align-items: flex-end; justify-content: center;
+}
+#modal-overlay.visible { display: flex; }
+#modal {
+  background: #fff; border-radius: 16px 16px 0 0;
+  padding: 20px 20px;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  width: 100%; max-width: 560px;
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.2);
+  max-height: 80vh; overflow-y: auto;
+}
+#modal-handle {
+  width: 40px; height: 4px; background: #ddd; border-radius: 2px;
+  margin: 0 auto 16px;
+}
+#modal h3 { font-size: 16px; margin-bottom: 2px; color: #222; }
+#modal .subtitle { font-size: 12px; color: #888; margin-bottom: 12px; }
+#modal textarea {
+  width: 100%; height: 150px; border: 1.5px solid #ccc; border-radius: 8px;
+  padding: 10px; font-size: 14px; resize: none;
+  font-family: -apple-system, Arial, sans-serif; line-height: 1.6;
+  -webkit-appearance: none;
+}
+#modal textarea:focus { outline: none; border-color: #185FA5; }
+.modal-actions { display: flex; gap: 8px; margin-top: 12px; }
+.modal-actions button {
+  flex: 1; padding: 12px 6px; border-radius: 8px; font-size: 14px;
+  font-weight: bold; cursor: pointer; border: none; -webkit-appearance: none;
+}
+#btn-save-notes { background: #185FA5; color: #fff; }
+#btn-cancel-modal { background: #f0f0f0; color: #444; }
+#btn-delete-patrol { background: #fff0f0; color: #c00; border: 1px solid #e0b0b0 !important; flex: 0 0 auto; padding: 12px 14px; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="header-inner">
+    <div id="header-title">
+      Mapa de Patrulles
+      <span>GUB · Unitat Territorial Sant Martí</span>
+    </div>
+  </div>
+</div>
+
+<div id="status" style="top:0;">Carregant mapa...</div>
+
+<div id="map"></div>
+
+<div id="bottom-panel">
+  <div id="input-row">
+    <input type="text" id="patrol-name" placeholder="Indicativo (ej. EK191)" maxlength="20" autocomplete="off" autocorrect="off" />
+    <select id="patrol-type">
+      <option value="peu">🚶 Peu</option>
+      <option value="vehicle">🚗 Vehicle</option>
+      <option value="moto">🏍 Moto</option>
+      <option value="paisa">👤 Paisà</option>
+    </select>
+  </div>
+  <div id="btn-row">
+    <button class="btn" id="btn-add" onclick="activateAdd()">+ Afegir</button>
+    <button class="btn" id="btn-move" onclick="activateMove()">✥ Editar</button>
+    <button class="btn" id="btn-clear" onclick="clearAll()">🗑</button>
+  </div>
+  <div id="tags-row"><span style="color:#bbb;font-size:11px;">Cap patrulla activa</span></div>
+  <div id="author-bar">Caporal Alexandro Moya de Pablos · TIP 71158</div>
+</div>
+
+<div id="modal-overlay" onclick="closeModalOutside(event)">
+  <div id="modal">
+    <div id="modal-handle"></div>
+    <h3 id="modal-title"></h3>
+    <div class="subtitle" id="modal-subtitle"></div>
+    <textarea id="modal-notes" placeholder="Pròxims punts, tasques, observacions...&#10;&#10;Exemple:&#10;- 18:00 Ronda mercat&#10;- 19:30 C/ Pallars cantonada Rambla&#10;- Reforç metro Clot"></textarea>
+    <div class="modal-actions">
+      <button class="btn" id="btn-delete-patrol" onclick="deleteFromModal()">🗑 Eliminar</button>
+      <button class="btn" id="btn-cancel-modal" onclick="closeModal()">Cancel·lar</button>
+      <button class="btn" id="btn-save-notes" onclick="saveNotes()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const COLORS = { peu: '#185FA5', vehicle: '#3B6D11', moto: '#BA7517', paisa: '#993556' };
+const EMOJIS = { peu: '🚶', vehicle: '🚗', moto: '🏍', paisa: '👤' };
+
+// Calcular alturas dinámicamente
+function getHeaderH() { return document.getElementById('header').offsetHeight; }
+function getStatusH() { return document.getElementById('status').offsetHeight; }
+function getBottomH() { return document.getElementById('bottom-panel').offsetHeight; }
+
+function resizeMap() {
+  const hh = getHeaderH();
+  const sh = getStatusH();
+  const bh = getBottomH();
+  const mapEl = document.getElementById('map');
+  mapEl.style.top = (hh + sh) + 'px';
+  mapEl.style.height = (window.innerHeight - hh - sh - bh) + 'px';
+  document.getElementById('status').style.top = hh + 'px';
+  if (window._map) window._map.invalidateSize();
+}
+
+window.addEventListener('resize', resizeMap);
+
+const map = L.map('map', { zoomControl: false }).setView([41.4065, 2.2020], 14);
+window._map = map;
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap', maxZoom: 19
+}).addTo(map);
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+setTimeout(resizeMap, 100);
+map.whenReady(function() {
+  resizeMap();
+  setStatus('Escriu l\'indicatiu i prem "Afegir".');
+});
+
+let mode = 'none', patrols = [], movingId = null, activeModalId = null;
+
+function makeIcon(type, name, hasNotes) {
+  const color = COLORS[type] || '#185FA5';
+  const emoji = EMOJIS[type] || '🚶';
+  const label = emoji + ' ' + name;
+  const charW = 7.8, pad = 24;
+  const w = Math.max(80, label.length * charW + pad);
+  const anchorX = Math.round(w / 2);
+  const anchorY = 40;
+  const dot = hasNotes
+    ? '<span style="position:absolute;top:-5px;right:-5px;width:11px;height:11px;background:#e65c00;border-radius:50%;border:2px solid #fff;display:block;"></span>'
+    : '';
+  return L.divIcon({
+    className: '',
+    html: '<div style="text-align:center;display:inline-block;">'
+        + '<div style="position:relative;display:inline-block;background:' + color
+        + ';color:#fff;border-radius:18px;padding:5px 11px;font-size:13px;font-weight:bold;'
+        + 'white-space:nowrap;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);">'
+        + label + dot + '</div>'
+        + '<div style="width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-top:10px solid '
+        + color + ';margin:0 auto;"></div></div>',
+    iconSize: [w, anchorY],
+    iconAnchor: [anchorX, anchorY],
+    popupAnchor: [0, -anchorY]
+  });
+}
+
+function activateAdd() {
+  const name = document.getElementById('patrol-name').value.trim();
+  if (!name) { setStatus('Escriu l\'indicatiu primer.'); return; }
+  mode = 'add'; movingId = null;
+  document.getElementById('btn-add').classList.add('active');
+  document.getElementById('btn-add').textContent = '📍 Toca el mapa...';
+  document.getElementById('btn-move').classList.remove('active');
+  document.getElementById('btn-move').textContent = '✥ Editar';
+  map.getContainer().style.cursor = 'crosshair';
+  setStatus('Toca el mapa per col·locar "' + name + '".');
+  document.getElementById('patrol-name').blur();
+}
+
+function activateMove() {
+  if (patrols.length === 0) { setStatus('No hi ha patrulles per editar.'); return; }
+  mode = 'move'; movingId = null;
+  document.getElementById('btn-move').classList.add('active');
+  document.getElementById('btn-move').textContent = '🔴 Selecciona...';
+  document.getElementById('btn-add').classList.remove('active');
+  document.getElementById('btn-add').textContent = '+ Afegir';
+  map.getContainer().style.cursor = 'default';
+  setStatus('Toca la patrulla que vols moure, després toca el nou lloc.');
+}
+
+function cancelMode() {
+  mode = 'none'; movingId = null;
+  document.getElementById('btn-add').classList.remove('active');
+  document.getElementById('btn-add').textContent = '+ Afegir';
+  document.getElementById('btn-move').classList.remove('active');
+  document.getElementById('btn-move').textContent = '✥ Editar';
+  map.getContainer().style.cursor = '';
+  setStatus('Toca una patrulla per veure o editar les notes.');
+}
+
+map.on('click', function(e) {
+  if (mode === 'add') {
+    const name = document.getElementById('patrol-name').value.trim();
+    const type = document.getElementById('patrol-type').value;
+    if (!name) return;
+    addPatrol(e.latlng, name, type);
+    cancelMode();
+    document.getElementById('patrol-name').value = '';
+  } else if (mode === 'move' && movingId !== null) {
+    const p = patrols.find(function(x) { return x.id === movingId; });
+    if (p) { p.marker.setLatLng(e.latlng); setStatus('"' + p.name + '" reposicionada.'); }
+    cancelMode();
+  }
+});
+
+function addPatrol(latlng, name, type) {
+  const id = Date.now();
+  const marker = L.marker(latlng, { icon: makeIcon(type, name, false), draggable: false }).addTo(map);
+  patrols.push({ id: id, name: name, type: type, marker: marker, notes: '' });
+  marker.on('click', function(ev) {
+    L.DomEvent.stopPropagation(ev);
+    if (mode === 'move' && movingId === null) {
+      movingId = id;
+      map.getContainer().style.cursor = 'crosshair';
+      setStatus('"' + name + '" seleccionada. Toca el nou lloc del mapa.');
+      return;
+    }
+    if (mode === 'none') openModal(id);
+  });
+  updateList();
+  setStatus('"' + name + '" afegida.');
+}
+
+function openModal(id) {
+  const p = patrols.find(function(x) { return x.id === id; });
+  if (!p) return;
+  activeModalId = id;
+  document.getElementById('modal-title').textContent = EMOJIS[p.type] + ' ' + p.name;
+  document.getElementById('modal-subtitle').textContent = 'Tipus: ' + p.type + '  ·  Edita les notes i guarda';
+  document.getElementById('modal-notes').value = p.notes || '';
+  document.getElementById('modal-overlay').classList.add('visible');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('visible');
+  activeModalId = null;
+}
+
+function closeModalOutside(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+
+function saveNotes() {
+  const p = patrols.find(function(x) { return x.id === activeModalId; });
+  if (!p) return;
+  p.notes = document.getElementById('modal-notes').value;
+  p.marker.setIcon(makeIcon(p.type, p.name, p.notes.trim().length > 0));
+  closeModal(); updateList();
+  setStatus('Notes de "' + p.name + '" guardades.');
+}
+
+function deleteFromModal() {
+  const id = activeModalId; closeModal(); removePatrol(id);
+}
+
+function removePatrol(id) {
+  const idx = patrols.findIndex(function(p) { return p.id === id; });
+  if (idx === -1) return;
+  const name = patrols[idx].name;
+  map.removeLayer(patrols[idx].marker);
+  patrols.splice(idx, 1); updateList();
+  setStatus('"' + name + '" eliminada.');
+}
+
+function clearAll() {
+  if (patrols.length === 0) return;
+  if (!confirm('Eliminar totes les patrulles?')) return;
+  patrols.forEach(function(p) { map.removeLayer(p.marker); });
+  patrols = []; updateList(); setStatus('Mapa net.');
+}
+
+function focusPatrol(id) {
+  const p = patrols.find(function(x) { return x.id === id; });
+  if (!p) return;
+  map.setView(p.marker.getLatLng(), 16);
+  openModal(id);
+}
+
+function updateList() {
+  const row = document.getElementById('tags-row');
+  if (patrols.length === 0) {
+    row.innerHTML = '<span style="color:#bbb;font-size:11px;">Cap patrulla activa</span>';
+    return;
+  }
+  row.innerHTML = patrols.map(function(p) {
+    const note = p.notes && p.notes.trim() ? ' 📝' : '';
+    return '<span class="patrol-tag" onclick="focusPatrol(' + p.id + ')">'
+      + EMOJIS[p.type] + ' ' + p.name + note + '</span>';
+  }).join('');
+}
+
+function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    if (document.getElementById('modal-overlay').classList.contains('visible')) closeModal();
+    else cancelMode();
+  }
+});
+</script>
+</body>
+</html>
